@@ -1,0 +1,3256 @@
+{
+  "task_source_schema_version": 1,
+  "cc_feedback_profile": "cc-feedback-2611",
+  "project_domain": "系统与存储",
+  "project_subdirection": "多容器真并发在线切流",
+  "supported_task_types": [
+    "功能开发",
+    "功能优化",
+    "代码重构",
+    "项目维护",
+    "泛Agent需求",
+    "依赖升级与迁移",
+    "质量保障",
+    "技术讨论",
+    "问题排查与诊断",
+    "部署运维"
+  ],
+  "type_coverage": {
+    "功能开发": {
+      "status": "supported",
+      "reason": "分段、发布、回执、读快照和舱际路由可支撑互相独立的新用户操作。",
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ]
+    },
+    "功能优化": {
+      "status": "supported",
+      "reason": "双站核对、封卷核验和共享派送均可在有边界输入下改善既有路径。",
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ]
+    },
+    "代码重构": {
+      "status": "supported",
+      "reason": "整卷下载、条件判定和区间切片由入口统一调用，适合收拢读取职责并以运行保真。",
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ]
+    },
+    "项目维护": {
+      "status": "supported",
+      "reason": "两站反向换班、工作流探针和在线值班台有交班复验与操作记录需要。",
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ]
+    },
+    "泛Agent需求": {
+      "status": "supported",
+      "reason": "一次真实演练包含客户端、控制、两站和读取结果，可交付特定运行的独立复核材料。",
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ]
+    },
+    "依赖升级与迁移": {
+      "status": "supported",
+      "reason": "已有 PostgreSQL、Redis、psycopg 和每舱持久事件可支持向后兼容的迁移验收。",
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ]
+    },
+    "质量保障": {
+      "status": "supported",
+      "reason": "公开入口和独立容器支持并发时序、字节和数据事实的对照。",
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ]
+    },
+    "技术讨论": {
+      "status": "supported",
+      "reason": "同时存在当前站读快照、候补追平和闸门等待，可用真实状态比较取舍。",
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ]
+    },
+    "问题排查与诊断": {
+      "status": "supported",
+      "reason": "账面差异、暂停欠账及错段具有可区分的运行证据。",
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ]
+    },
+    "部署运维": {
+      "status": "supported",
+      "reason": "Compose 持久卷、健康探针及多代交权适合做在线部署和恢复的运行验证。",
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ]
+    },
+    "Bugfix": {
+      "status": "no_verified_defect",
+      "reason": "当前公开基线契约和容器运行检查通过，无已证实的普通缺陷。"
+    }
+  },
+  "prompt_contract": {
+    "schema_version": 1,
+    "mode": "integrated",
+    "baseline_tier": "deep-task-ready",
+    "generation_scope": {
+      "mode": "all_supported"
+    },
+    "maximum_project_prompts": 10,
+    "minimum_active_prompts": {},
+    "minimum_anchors": {
+      "功能开发": 15,
+      "功能优化": 15,
+      "代码重构": 15,
+      "项目维护": 15,
+      "泛Agent需求": 15
+    },
+    "capacity_floor": {
+      "modules": 8,
+      "workflows": 10,
+      "mechanisms": 8,
+      "entities": 8,
+      "state_machines": 5,
+      "extension_seams": 12,
+      "tension_points": 10
+    },
+    "planned_output_types": [
+      "功能开发",
+      "功能优化",
+      "代码重构",
+      "项目维护",
+      "泛Agent需求"
+    ]
+  },
+  "entities": [
+    {
+      "id": "bay",
+      "label": "接收舱",
+      "relations": [
+        "拥有本舱航路、本舱派送档和双站卷账"
+      ],
+      "invariants": [
+        "相同卷号可在两舱使用"
+      ]
+    },
+    {
+      "id": "route",
+      "label": "权威站指针",
+      "relations": [
+        "属于单一接收舱，保存站和代次"
+      ],
+      "invariants": [
+        "发布后每次成功交接只增加一次"
+      ]
+    },
+    {
+      "id": "roll",
+      "label": "观测卷",
+      "relations": [
+        "属于一舱，聚合按段号编址的不可变段"
+      ],
+      "invariants": [
+        "只有已封卷可对外读字节"
+      ]
+    },
+    {
+      "id": "part",
+      "label": "分段",
+      "relations": [
+        "由舱号、卷号和段号定位"
+      ],
+      "invariants": [
+        "同格用不同请求重投相同字节不新建段"
+      ]
+    },
+    {
+      "id": "seal",
+      "label": "封卷结果",
+      "relations": [
+        "持有整卷段数、总长度及内容摘要"
+      ],
+      "invariants": [
+        "缺段或错摘要不能生成封卷"
+      ]
+    },
+    {
+      "id": "receipt",
+      "label": "持久回执",
+      "relations": [
+        "以舱和请求号查询，在该舱占据有序位置"
+      ],
+      "invariants": [
+        "同一请求和内容重投保留旧站旧代"
+      ]
+    },
+    {
+      "id": "event",
+      "label": "镜写事件",
+      "relations": [
+        "随当站写入事务持久，交给该舱 Redis 流"
+      ],
+      "invariants": [
+        "候补按事件序号及完整回执核验"
+      ]
+    },
+    {
+      "id": "pace",
+      "label": "派送档",
+      "relations": [
+        "独立控制该舱的停派、每批和间隔"
+      ],
+      "invariants": [
+        "只在修订匹配时热更新"
+      ]
+    },
+    {
+      "id": "operation",
+      "label": "控制记录",
+      "relations": [
+        "记录派送档以及交权前后状态"
+      ],
+      "invariants": [
+        "有稳定操作编号用于翻页"
+      ]
+    },
+    {
+      "id": "snapshot",
+      "label": "核对采样",
+      "relations": [
+        "站内一次读到回执、分段、封卷三样"
+      ],
+      "invariants": [
+        "跨站取样无全局同时时间承诺"
+      ]
+    }
+  ],
+  "state_machines": [
+    {
+      "subject": "roll",
+      "states": [
+        "absent",
+        "draft",
+        "published"
+      ],
+      "transitions": [
+        "absent->draft",
+        "draft->draft",
+        "draft->published"
+      ],
+      "invariants": [
+        "已发布内容冻结"
+      ]
+    },
+    {
+      "subject": "replication",
+      "states": [
+        "pending",
+        "streamed",
+        "applied",
+        "settled"
+      ],
+      "transitions": [
+        "pending->streamed",
+        "streamed->streamed",
+        "streamed->applied",
+        "applied->settled"
+      ],
+      "invariants": [
+        "候补持久化先于结清原站"
+      ]
+    },
+    {
+      "subject": "authority",
+      "states": [
+        "north",
+        "south"
+      ],
+      "transitions": [
+        "north->south",
+        "south->north"
+      ],
+      "invariants": [
+        "更新受代次和两站追平约束"
+      ]
+    },
+    {
+      "subject": "admission",
+      "states": [
+        "open",
+        "draining",
+        "switching"
+      ],
+      "transitions": [
+        "open->draining",
+        "draining->open",
+        "draining->switching",
+        "switching->open"
+      ],
+      "invariants": [
+        "闸门仅对该舱新写生效"
+      ]
+    },
+    {
+      "subject": "pace",
+      "states": [
+        "sending",
+        "paused"
+      ],
+      "transitions": [
+        "sending->paused",
+        "paused->sending",
+        "sending->sending",
+        "paused->paused"
+      ],
+      "invariants": [
+        "修订比较先于新档提交"
+      ]
+    },
+    {
+      "subject": "request",
+      "states": [
+        "unseen",
+        "committed",
+        "replayed"
+      ],
+      "transitions": [
+        "unseen->committed",
+        "committed->replayed",
+        "replayed->replayed"
+      ],
+      "invariants": [
+        "拒收不新增持久回执，复收不新占序号"
+      ]
+    }
+  ],
+  "capability_families": [
+    {
+      "id": "request_identity",
+      "family": "request_identity",
+      "occupied_by": [
+        "intake"
+      ],
+      "available": true
+    },
+    {
+      "id": "draft_inventory",
+      "family": "draft_inventory",
+      "occupied_by": [
+        "draft"
+      ],
+      "available": true
+    },
+    {
+      "id": "archive_publication",
+      "family": "archive_publication",
+      "occupied_by": [
+        "seal"
+      ],
+      "available": true
+    },
+    {
+      "id": "byte_windows",
+      "family": "byte_windows",
+      "occupied_by": [
+        "read"
+      ],
+      "available": true
+    },
+    {
+      "id": "receipt_recovery",
+      "family": "receipt_recovery",
+      "occupied_by": [
+        "receipt"
+      ],
+      "available": true
+    },
+    {
+      "id": "replication_debt",
+      "family": "replication_debt",
+      "occupied_by": [
+        "relay"
+      ],
+      "available": true
+    },
+    {
+      "id": "handover_readiness",
+      "family": "handover_readiness",
+      "occupied_by": [
+        "station-state"
+      ],
+      "available": true
+    },
+    {
+      "id": "online_handover",
+      "family": "online_handover",
+      "occupied_by": [
+        "handover"
+      ],
+      "available": true
+    },
+    {
+      "id": "relay_policy",
+      "family": "relay_policy",
+      "occupied_by": [
+        "pace"
+      ],
+      "available": true
+    },
+    {
+      "id": "paired_audit",
+      "family": "paired_audit",
+      "occupied_by": [
+        "reconcile"
+      ],
+      "available": true
+    },
+    {
+      "id": "operation_history",
+      "family": "operation_history",
+      "occupied_by": [
+        "trail"
+      ],
+      "available": true
+    },
+    {
+      "id": "runtime_evidence",
+      "family": "runtime_evidence",
+      "occupied_by": [
+        "live"
+      ],
+      "available": true
+    }
+  ],
+  "extension_seams": [
+    {
+      "id": "intake",
+      "anchor": "分段受理",
+      "entry": "POST /quay/{bay}/intake",
+      "distinct_outcome": "回执、旧段决议和镜写待派在同一事务持久化",
+      "mechanism": "request_identity"
+    },
+    {
+      "id": "draft",
+      "anchor": "草卷清点",
+      "entry": "GET /quay/{bay}/roll/{roll}",
+      "distinct_outcome": "草卷仍保持未发布，原始段号可核对",
+      "mechanism": "draft_inventory"
+    },
+    {
+      "id": "seal",
+      "anchor": "核验并发布",
+      "entry": "POST /quay/{bay}/intake",
+      "distinct_outcome": "全部满足时在现行站发布并发封卷回执",
+      "mechanism": "archive_publication"
+    },
+    {
+      "id": "read",
+      "anchor": "条件与区间读取",
+      "entry": "GET /quay/{bay}/data/{roll}",
+      "distinct_outcome": "为全卷或跨段范围返回正确字节和响应头",
+      "mechanism": "byte_windows"
+    },
+    {
+      "id": "receipt",
+      "anchor": "回找写入身份",
+      "entry": "GET /quay/{bay}/receipt/{request}",
+      "distinct_outcome": "交接后仍可按同键取原代次、原序号和段结果",
+      "mechanism": "receipt_recovery"
+    },
+    {
+      "id": "relay",
+      "anchor": "镜写欠账排送",
+      "entry": "POST /quay/{bay}/pace",
+      "distinct_outcome": "候补提交后结清源站欠账，重投也只能落一次",
+      "mechanism": "replication_debt"
+    },
+    {
+      "id": "station-state",
+      "anchor": "交接前清点",
+      "entry": "GET /quay/{bay}/board",
+      "distinct_outcome": "积压、目标站和当前代次在值班台可查",
+      "mechanism": "handover_readiness"
+    },
+    {
+      "id": "handover",
+      "anchor": "舱内在线交权",
+      "entry": "POST /quay/{bay}/handover",
+      "distinct_outcome": "两站头部追齐后原地切站，另一舱继续",
+      "mechanism": "online_handover"
+    },
+    {
+      "id": "pace",
+      "anchor": "热换派送档",
+      "entry": "POST /quay/{bay}/pace",
+      "distinct_outcome": "同一进程接纳新档，过时修订被拒绝",
+      "mechanism": "relay_policy"
+    },
+    {
+      "id": "reconcile",
+      "anchor": "读取并核对双站事实",
+      "entry": "GET /quay/{bay}/reconcile",
+      "distinct_outcome": "欠账时显差，追平后同内容给出一致",
+      "mechanism": "paired_audit"
+    },
+    {
+      "id": "trail",
+      "anchor": "追查现场操作",
+      "entry": "GET /quay/{bay}/trail",
+      "distinct_outcome": "保留交权前后代次，可与运行结果相互复核",
+      "mechanism": "operation_history"
+    },
+    {
+      "id": "live",
+      "anchor": "多容器并行切流",
+      "entry": "docker compose run --rm -T --no-deps load",
+      "distinct_outcome": "原回执完整、两侧持久事实一致，另一舱保持接写",
+      "mechanism": "runtime_evidence"
+    }
+  ],
+  "tension_points": [
+    {
+      "workflow_id": "intake",
+      "description": "入站字段经规范化，按现行舱站查重复身份，同时回执、旧段决议和镜写待派在同一事务持久化",
+      "observable_failure": "换内容沿用请求号仍改写旧段"
+    },
+    {
+      "workflow_id": "draft",
+      "description": "从当前站采集乱序段清单、大小和摘要，同时草卷仍保持未发布，原始段号可核对",
+      "observable_failure": "清点时误把草卷当可读卷"
+    },
+    {
+      "workflow_id": "seal",
+      "description": "检查缺段、越界段和整卷字节摘要，同时全部满足时在现行站发布并发封卷回执",
+      "observable_failure": "有缺段或摘要错仍给出发布签收"
+    },
+    {
+      "workflow_id": "read",
+      "description": "按已发布摘要判断条件，换算绝对字节边界，同时为全卷或跨段范围返回正确字节和响应头",
+      "observable_failure": "后缀或跨段请求拿到错误边界"
+    },
+    {
+      "workflow_id": "receipt",
+      "description": "以当前舱和入口选定站查询原请求身份，同时交接后仍可按同键取原代次、原序号和段结果",
+      "observable_failure": "将相同段的不同回执误合并"
+    },
+    {
+      "workflow_id": "relay",
+      "description": "按每舱实时配置逐轮派送持久待办，同时候补提交后结清源站欠账，重投也只能落一次",
+      "observable_failure": "暂停仍派送新事件或重投形成两笔"
+    },
+    {
+      "workflow_id": "station-state",
+      "description": "读取当前源站和候补站头部及欠账，同时积压、目标站和当前代次在值班台可查",
+      "observable_failure": "有欠账时声称目标已接齐"
+    },
+    {
+      "workflow_id": "handover",
+      "description": "检查代次和目标，在有界窗口排空本舱旧写，同时两站头部追齐后原地切站，另一舱继续",
+      "observable_failure": "旧代次指令或暂停派送时错误切站"
+    },
+    {
+      "workflow_id": "pace",
+      "description": "按当前档修订才允许切换暂停状态与速率，同时同一进程接纳新档，过时修订被拒绝",
+      "observable_failure": "用过时修订覆盖当前派送档"
+    },
+    {
+      "workflow_id": "reconcile",
+      "description": "分站给回执、段、封卷建一致快照，同时欠账时显差，追平后同内容给出一致",
+      "observable_failure": "把暂时错开的快照当相同记录"
+    },
+    {
+      "workflow_id": "trail",
+      "description": "按操作编号向后翻页，区分档调整与交接，同时保留交权前后代次，可与运行结果相互复核",
+      "observable_failure": "翻页跳过一次成功换站"
+    },
+    {
+      "workflow_id": "live",
+      "description": "请求和切流事件使用同一时间线，读写同时跑，同时原回执完整、两侧持久事实一致，另一舱保持接写",
+      "observable_failure": "顺序调用通过但实际没有请求横跨交权"
+    }
+  ],
+  "prompt_anchors": [
+    {
+      "id": "a1-01",
+      "task_type": "功能开发",
+      "capability_family": "request_identity",
+      "subject": "段号定位",
+      "state": "段号相同且内容不同保留已写段",
+      "invariant": "新入口需保留段号相同且内容不同保留已写段",
+      "observable": "返回 part_occupied 并保持段摘要",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a1-02",
+      "task_type": "功能开发",
+      "capability_family": "request_identity",
+      "subject": "规范段摘要",
+      "state": "传输的 SHA-256 必须与原始段字节吻合",
+      "invariant": "新入口需保留传输的 SHA-256 必须与原始段字节吻合",
+      "observable": "错误摘要拒收且按键查不到回执",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/codec.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a1-03",
+      "task_type": "功能开发",
+      "capability_family": "draft_inventory",
+      "subject": "草卷段集合",
+      "state": "乱序段不被重新编号",
+      "invariant": "新入口需保留乱序段不被重新编号",
+      "observable": "先放第 2 段只列第 2 段",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a1-04",
+      "task_type": "功能开发",
+      "capability_family": "draft_inventory",
+      "subject": "发布可见性",
+      "state": "已有分段的草卷仍不能下载",
+      "invariant": "新入口需保留已有分段的草卷仍不能下载",
+      "observable": "草卷清单存在且下载返回 not_published",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a1-05",
+      "task_type": "功能开发",
+      "capability_family": "archive_publication",
+      "subject": "封卷几何",
+      "state": "缺号和声明数量以外的段分别拒绝",
+      "invariant": "新入口需保留缺号和声明数量以外的段分别拒绝",
+      "observable": "封卷响应给 missing 或 extra",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a1-06",
+      "task_type": "功能开发",
+      "capability_family": "archive_publication",
+      "subject": "同长度错段",
+      "state": "全段齐也要核对拼接后的 SHA-256",
+      "invariant": "新入口需保留全段齐也要核对拼接后的 SHA-256",
+      "observable": "同长度错段返回 bad_roll_digest",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/codec.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a1-07",
+      "task_type": "功能开发",
+      "capability_family": "byte_windows",
+      "subject": "绝对字节边界",
+      "state": "跨源段字节覆盖维持闭区间契约",
+      "invariant": "新入口需保留跨源段字节覆盖维持闭区间契约",
+      "observable": "内容和 Content-Range 同时匹配",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a1-08",
+      "task_type": "功能开发",
+      "capability_family": "byte_windows",
+      "subject": "条件读取",
+      "state": "整卷摘要相同在双站有同一个强 ETag",
+      "invariant": "新入口需保留整卷摘要相同在双站有同一个强 ETag",
+      "observable": "If-None-Match 命中返回 304",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a1-09",
+      "task_type": "功能开发",
+      "capability_family": "receipt_recovery",
+      "subject": "原始请求回执",
+      "state": "交权后仍按旧请求查原代与位置",
+      "invariant": "新入口需保留交权后仍按旧请求查原代与位置",
+      "observable": "返回原代次和序号而当前站已换",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/routes.py",
+          "gritquay/transfer.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a1-10",
+      "task_type": "功能开发",
+      "capability_family": "receipt_recovery",
+      "subject": "重投与复收",
+      "state": "原请求重投和用新号重复同段语义分开",
+      "invariant": "新入口需保留原请求重投和用新号重复同段语义分开",
+      "observable": "一个原序号重投，两个新旧号可各有回执",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/writes.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a1-11",
+      "task_type": "功能开发",
+      "capability_family": "replication_debt",
+      "subject": "镜写持久进度",
+      "state": "候补先持久提交再结清源站",
+      "invariant": "新入口需保留候补先持久提交再结清源站",
+      "observable": "停派形成差距，恢复后待派降为零",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/replica.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/outbox.py",
+          "gritquay/sender.py",
+          "gritquay/replica.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a1-12",
+      "task_type": "功能开发",
+      "capability_family": "replication_debt",
+      "subject": "候补重投事件",
+      "state": "同身份重送应保持候补的精确结果",
+      "invariant": "新入口需保留同身份重送应保持候补的精确结果",
+      "observable": "候补序号和完整事件不重复增加",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/receiver.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a1-13",
+      "task_type": "功能开发",
+      "capability_family": "handover_readiness",
+      "subject": "舱内欠账",
+      "state": "待派和站点进度都以当前查询舱为范围",
+      "invariant": "新入口需保留待派和站点进度都以当前查询舱为范围",
+      "observable": "薄脊有欠账时砾滩候补可追平",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "station-state",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/outbox.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/outbox.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "station-state"
+    },
+    {
+      "id": "a1-14",
+      "task_type": "功能开发",
+      "capability_family": "online_handover",
+      "subject": "交权窗口",
+      "state": "本舱新写需要协调，既有读继续用原快照",
+      "invariant": "新入口需保留本舱新写需要协调，既有读继续用原快照",
+      "observable": "同一次压测确有请求横跨交权",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/gates.py",
+        "gritquay/transfer.py",
+        "gritquay/gateway.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/gates.py",
+          "gritquay/transfer.py",
+          "gritquay/gateway.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a1-15",
+      "task_type": "功能开发",
+      "capability_family": "online_handover",
+      "subject": "反向交权",
+      "state": "再次接任使用当时现行代次",
+      "invariant": "新入口需保留再次接任使用当时现行代次",
+      "observable": "二次交权回初始站且代次加二",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/control.py",
+        "gritquay/operations.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/control.py",
+          "gritquay/operations.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a2-01",
+      "task_type": "功能优化",
+      "capability_family": "draft_inventory",
+      "subject": "发布可见性",
+      "state": "已有分段的草卷仍不能下载",
+      "invariant": "既有流程提效需继续满足已有分段的草卷仍不能下载",
+      "observable": "草卷清单存在且下载返回 not_published",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a2-02",
+      "task_type": "功能优化",
+      "capability_family": "archive_publication",
+      "subject": "封卷几何",
+      "state": "缺号和声明数量以外的段分别拒绝",
+      "invariant": "既有流程提效需继续满足缺号和声明数量以外的段分别拒绝",
+      "observable": "封卷响应给 missing 或 extra",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a2-03",
+      "task_type": "功能优化",
+      "capability_family": "archive_publication",
+      "subject": "同长度错段",
+      "state": "全段齐也要核对拼接后的 SHA-256",
+      "invariant": "既有流程提效需继续满足全段齐也要核对拼接后的 SHA-256",
+      "observable": "同长度错段返回 bad_roll_digest",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/codec.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a2-04",
+      "task_type": "功能优化",
+      "capability_family": "byte_windows",
+      "subject": "绝对字节边界",
+      "state": "跨源段字节覆盖维持闭区间契约",
+      "invariant": "既有流程提效需继续满足跨源段字节覆盖维持闭区间契约",
+      "observable": "内容和 Content-Range 同时匹配",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a2-05",
+      "task_type": "功能优化",
+      "capability_family": "byte_windows",
+      "subject": "条件读取",
+      "state": "整卷摘要相同在双站有同一个强 ETag",
+      "invariant": "既有流程提效需继续满足整卷摘要相同在双站有同一个强 ETag",
+      "observable": "If-None-Match 命中返回 304",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a2-06",
+      "task_type": "功能优化",
+      "capability_family": "receipt_recovery",
+      "subject": "原始请求回执",
+      "state": "交权后仍按旧请求查原代与位置",
+      "invariant": "既有流程提效需继续满足交权后仍按旧请求查原代与位置",
+      "observable": "返回原代次和序号而当前站已换",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/routes.py",
+          "gritquay/transfer.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a2-07",
+      "task_type": "功能优化",
+      "capability_family": "receipt_recovery",
+      "subject": "重投与复收",
+      "state": "原请求重投和用新号重复同段语义分开",
+      "invariant": "既有流程提效需继续满足原请求重投和用新号重复同段语义分开",
+      "observable": "一个原序号重投，两个新旧号可各有回执",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/writes.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a2-08",
+      "task_type": "功能优化",
+      "capability_family": "replication_debt",
+      "subject": "镜写持久进度",
+      "state": "候补先持久提交再结清源站",
+      "invariant": "既有流程提效需继续满足候补先持久提交再结清源站",
+      "observable": "停派形成差距，恢复后待派降为零",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/replica.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/outbox.py",
+          "gritquay/sender.py",
+          "gritquay/replica.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a2-09",
+      "task_type": "功能优化",
+      "capability_family": "replication_debt",
+      "subject": "候补重投事件",
+      "state": "同身份重送应保持候补的精确结果",
+      "invariant": "既有流程提效需继续满足同身份重送应保持候补的精确结果",
+      "observable": "候补序号和完整事件不重复增加",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/receiver.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a2-10",
+      "task_type": "功能优化",
+      "capability_family": "handover_readiness",
+      "subject": "舱内欠账",
+      "state": "待派和站点进度都以当前查询舱为范围",
+      "invariant": "既有流程提效需继续满足待派和站点进度都以当前查询舱为范围",
+      "observable": "薄脊有欠账时砾滩候补可追平",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "station-state",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/outbox.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/outbox.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "station-state"
+    },
+    {
+      "id": "a2-11",
+      "task_type": "功能优化",
+      "capability_family": "online_handover",
+      "subject": "交权窗口",
+      "state": "本舱新写需要协调，既有读继续用原快照",
+      "invariant": "既有流程提效需继续满足本舱新写需要协调，既有读继续用原快照",
+      "observable": "同一次压测确有请求横跨交权",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/gates.py",
+        "gritquay/transfer.py",
+        "gritquay/gateway.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/gates.py",
+          "gritquay/transfer.py",
+          "gritquay/gateway.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a2-12",
+      "task_type": "功能优化",
+      "capability_family": "online_handover",
+      "subject": "反向交权",
+      "state": "再次接任使用当时现行代次",
+      "invariant": "既有流程提效需继续满足再次接任使用当时现行代次",
+      "observable": "二次交权回初始站且代次加二",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/control.py",
+        "gritquay/operations.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/control.py",
+          "gritquay/operations.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a2-13",
+      "task_type": "功能优化",
+      "capability_family": "relay_policy",
+      "subject": "派送档修订",
+      "state": "旧修订无法修改同舱现行档",
+      "invariant": "既有流程提效需继续满足旧修订无法修改同舱现行档",
+      "observable": "stale_pace 后当前档和修订不变",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "pace",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/sender.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/sender.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "pace"
+    },
+    {
+      "id": "a2-14",
+      "task_type": "功能优化",
+      "capability_family": "paired_audit",
+      "subject": "双站核对",
+      "state": "只在各站取到的回执、段、封卷都相同时为一致",
+      "invariant": "既有流程提效需继续满足只在各站取到的回执、段、封卷都相同时为一致",
+      "observable": "展示三种账指纹和一致位",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "reconcile",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/journal.py",
+        "gritquay/storage.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/journal.py",
+          "gritquay/storage.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "reconcile"
+    },
+    {
+      "id": "a2-15",
+      "task_type": "功能优化",
+      "capability_family": "operation_history",
+      "subject": "交权操作边界",
+      "state": "操作史区分被拒和完成的生效事实",
+      "invariant": "既有流程提效需继续满足操作史区分被拒和完成的生效事实",
+      "observable": "翻到生效条目可看到前后站和代次",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "trail",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/operations.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/operations.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "trail"
+    },
+    {
+      "id": "a3-01",
+      "task_type": "代码重构",
+      "capability_family": "byte_windows",
+      "subject": "绝对字节边界",
+      "state": "跨源段字节覆盖维持闭区间契约",
+      "invariant": "职责迁移前后保持跨源段字节覆盖维持闭区间契约",
+      "observable": "内容和 Content-Range 同时匹配",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a3-02",
+      "task_type": "代码重构",
+      "capability_family": "byte_windows",
+      "subject": "条件读取",
+      "state": "整卷摘要相同在双站有同一个强 ETag",
+      "invariant": "职责迁移前后保持整卷摘要相同在双站有同一个强 ETag",
+      "observable": "If-None-Match 命中返回 304",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a3-03",
+      "task_type": "代码重构",
+      "capability_family": "receipt_recovery",
+      "subject": "原始请求回执",
+      "state": "交权后仍按旧请求查原代与位置",
+      "invariant": "职责迁移前后保持交权后仍按旧请求查原代与位置",
+      "observable": "返回原代次和序号而当前站已换",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/routes.py",
+          "gritquay/transfer.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a3-04",
+      "task_type": "代码重构",
+      "capability_family": "receipt_recovery",
+      "subject": "重投与复收",
+      "state": "原请求重投和用新号重复同段语义分开",
+      "invariant": "职责迁移前后保持原请求重投和用新号重复同段语义分开",
+      "observable": "一个原序号重投，两个新旧号可各有回执",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/writes.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a3-05",
+      "task_type": "代码重构",
+      "capability_family": "replication_debt",
+      "subject": "镜写持久进度",
+      "state": "候补先持久提交再结清源站",
+      "invariant": "职责迁移前后保持候补先持久提交再结清源站",
+      "observable": "停派形成差距，恢复后待派降为零",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/replica.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/outbox.py",
+          "gritquay/sender.py",
+          "gritquay/replica.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a3-06",
+      "task_type": "代码重构",
+      "capability_family": "replication_debt",
+      "subject": "候补重投事件",
+      "state": "同身份重送应保持候补的精确结果",
+      "invariant": "职责迁移前后保持同身份重送应保持候补的精确结果",
+      "observable": "候补序号和完整事件不重复增加",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/receiver.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a3-07",
+      "task_type": "代码重构",
+      "capability_family": "handover_readiness",
+      "subject": "舱内欠账",
+      "state": "待派和站点进度都以当前查询舱为范围",
+      "invariant": "职责迁移前后保持待派和站点进度都以当前查询舱为范围",
+      "observable": "薄脊有欠账时砾滩候补可追平",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "station-state",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/outbox.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/outbox.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "station-state"
+    },
+    {
+      "id": "a3-08",
+      "task_type": "代码重构",
+      "capability_family": "online_handover",
+      "subject": "交权窗口",
+      "state": "本舱新写需要协调，既有读继续用原快照",
+      "invariant": "职责迁移前后保持本舱新写需要协调，既有读继续用原快照",
+      "observable": "同一次压测确有请求横跨交权",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/gates.py",
+        "gritquay/transfer.py",
+        "gritquay/gateway.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/gates.py",
+          "gritquay/transfer.py",
+          "gritquay/gateway.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a3-09",
+      "task_type": "代码重构",
+      "capability_family": "online_handover",
+      "subject": "反向交权",
+      "state": "再次接任使用当时现行代次",
+      "invariant": "职责迁移前后保持再次接任使用当时现行代次",
+      "observable": "二次交权回初始站且代次加二",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/control.py",
+        "gritquay/operations.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/control.py",
+          "gritquay/operations.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a3-10",
+      "task_type": "代码重构",
+      "capability_family": "relay_policy",
+      "subject": "派送档修订",
+      "state": "旧修订无法修改同舱现行档",
+      "invariant": "职责迁移前后保持旧修订无法修改同舱现行档",
+      "observable": "stale_pace 后当前档和修订不变",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "pace",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/sender.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/sender.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "pace"
+    },
+    {
+      "id": "a3-11",
+      "task_type": "代码重构",
+      "capability_family": "paired_audit",
+      "subject": "双站核对",
+      "state": "只在各站取到的回执、段、封卷都相同时为一致",
+      "invariant": "职责迁移前后保持只在各站取到的回执、段、封卷都相同时为一致",
+      "observable": "展示三种账指纹和一致位",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "reconcile",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/journal.py",
+        "gritquay/storage.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/journal.py",
+          "gritquay/storage.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "reconcile"
+    },
+    {
+      "id": "a3-12",
+      "task_type": "代码重构",
+      "capability_family": "operation_history",
+      "subject": "交权操作边界",
+      "state": "操作史区分被拒和完成的生效事实",
+      "invariant": "职责迁移前后保持操作史区分被拒和完成的生效事实",
+      "observable": "翻到生效条目可看到前后站和代次",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "trail",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/operations.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/operations.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "trail"
+    },
+    {
+      "id": "a3-13",
+      "task_type": "代码重构",
+      "capability_family": "runtime_evidence",
+      "subject": "客户端首写与内容对齐",
+      "state": "确认序号和请求身份进入两站后可独立复算",
+      "invariant": "职责迁移前后保持确认序号和请求身份进入两站后可独立复算",
+      "observable": "客户端首发、两侧内容、重投不产生新序号",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "live",
+        "reconcile"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "live"
+    },
+    {
+      "id": "a3-14",
+      "task_type": "代码重构",
+      "capability_family": "request_identity",
+      "subject": "段号定位",
+      "state": "段号相同且内容不同保留已写段",
+      "invariant": "职责迁移前后保持段号相同且内容不同保留已写段",
+      "observable": "返回 part_occupied 并保持段摘要",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a3-15",
+      "task_type": "代码重构",
+      "capability_family": "request_identity",
+      "subject": "规范段摘要",
+      "state": "传输的 SHA-256 必须与原始段字节吻合",
+      "invariant": "职责迁移前后保持传输的 SHA-256 必须与原始段字节吻合",
+      "observable": "错误摘要拒收且按键查不到回执",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/codec.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a4-01",
+      "task_type": "项目维护",
+      "capability_family": "receipt_recovery",
+      "subject": "重投与复收",
+      "state": "原请求重投和用新号重复同段语义分开",
+      "invariant": "轮值核对规程必须写明原请求重投和用新号重复同段语义分开",
+      "observable": "一个原序号重投，两个新旧号可各有回执",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/writes.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a4-02",
+      "task_type": "项目维护",
+      "capability_family": "replication_debt",
+      "subject": "镜写持久进度",
+      "state": "候补先持久提交再结清源站",
+      "invariant": "轮值核对规程必须写明候补先持久提交再结清源站",
+      "observable": "停派形成差距，恢复后待派降为零",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/replica.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/outbox.py",
+          "gritquay/sender.py",
+          "gritquay/replica.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a4-03",
+      "task_type": "项目维护",
+      "capability_family": "replication_debt",
+      "subject": "候补重投事件",
+      "state": "同身份重送应保持候补的精确结果",
+      "invariant": "轮值核对规程必须写明同身份重送应保持候补的精确结果",
+      "observable": "候补序号和完整事件不重复增加",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/receiver.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a4-04",
+      "task_type": "项目维护",
+      "capability_family": "handover_readiness",
+      "subject": "舱内欠账",
+      "state": "待派和站点进度都以当前查询舱为范围",
+      "invariant": "轮值核对规程必须写明待派和站点进度都以当前查询舱为范围",
+      "observable": "薄脊有欠账时砾滩候补可追平",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "station-state",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/outbox.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/outbox.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "station-state"
+    },
+    {
+      "id": "a4-05",
+      "task_type": "项目维护",
+      "capability_family": "online_handover",
+      "subject": "交权窗口",
+      "state": "本舱新写需要协调，既有读继续用原快照",
+      "invariant": "轮值核对规程必须写明本舱新写需要协调，既有读继续用原快照",
+      "observable": "同一次压测确有请求横跨交权",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/gates.py",
+        "gritquay/transfer.py",
+        "gritquay/gateway.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/gates.py",
+          "gritquay/transfer.py",
+          "gritquay/gateway.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a4-06",
+      "task_type": "项目维护",
+      "capability_family": "online_handover",
+      "subject": "反向交权",
+      "state": "再次接任使用当时现行代次",
+      "invariant": "轮值核对规程必须写明再次接任使用当时现行代次",
+      "observable": "二次交权回初始站且代次加二",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/control.py",
+        "gritquay/operations.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/control.py",
+          "gritquay/operations.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a4-07",
+      "task_type": "项目维护",
+      "capability_family": "relay_policy",
+      "subject": "派送档修订",
+      "state": "旧修订无法修改同舱现行档",
+      "invariant": "轮值核对规程必须写明旧修订无法修改同舱现行档",
+      "observable": "stale_pace 后当前档和修订不变",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "pace",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/sender.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/sender.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "pace"
+    },
+    {
+      "id": "a4-08",
+      "task_type": "项目维护",
+      "capability_family": "paired_audit",
+      "subject": "双站核对",
+      "state": "只在各站取到的回执、段、封卷都相同时为一致",
+      "invariant": "轮值核对规程必须写明只在各站取到的回执、段、封卷都相同时为一致",
+      "observable": "展示三种账指纹和一致位",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "reconcile",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/journal.py",
+        "gritquay/storage.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/journal.py",
+          "gritquay/storage.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "reconcile"
+    },
+    {
+      "id": "a4-09",
+      "task_type": "项目维护",
+      "capability_family": "operation_history",
+      "subject": "交权操作边界",
+      "state": "操作史区分被拒和完成的生效事实",
+      "invariant": "轮值核对规程必须写明操作史区分被拒和完成的生效事实",
+      "observable": "翻到生效条目可看到前后站和代次",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "trail",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/operations.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/operations.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "trail"
+    },
+    {
+      "id": "a4-10",
+      "task_type": "项目维护",
+      "capability_family": "runtime_evidence",
+      "subject": "客户端首写与内容对齐",
+      "state": "确认序号和请求身份进入两站后可独立复算",
+      "invariant": "轮值核对规程必须写明确认序号和请求身份进入两站后可独立复算",
+      "observable": "客户端首发、两侧内容、重投不产生新序号",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "live",
+        "reconcile"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "live"
+    },
+    {
+      "id": "a4-11",
+      "task_type": "项目维护",
+      "capability_family": "request_identity",
+      "subject": "段号定位",
+      "state": "段号相同且内容不同保留已写段",
+      "invariant": "轮值核对规程必须写明段号相同且内容不同保留已写段",
+      "observable": "返回 part_occupied 并保持段摘要",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a4-12",
+      "task_type": "项目维护",
+      "capability_family": "request_identity",
+      "subject": "规范段摘要",
+      "state": "传输的 SHA-256 必须与原始段字节吻合",
+      "invariant": "轮值核对规程必须写明传输的 SHA-256 必须与原始段字节吻合",
+      "observable": "错误摘要拒收且按键查不到回执",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/codec.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a4-13",
+      "task_type": "项目维护",
+      "capability_family": "draft_inventory",
+      "subject": "草卷段集合",
+      "state": "乱序段不被重新编号",
+      "invariant": "轮值核对规程必须写明乱序段不被重新编号",
+      "observable": "先放第 2 段只列第 2 段",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a4-14",
+      "task_type": "项目维护",
+      "capability_family": "draft_inventory",
+      "subject": "发布可见性",
+      "state": "已有分段的草卷仍不能下载",
+      "invariant": "轮值核对规程必须写明已有分段的草卷仍不能下载",
+      "observable": "草卷清单存在且下载返回 not_published",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a4-15",
+      "task_type": "项目维护",
+      "capability_family": "archive_publication",
+      "subject": "封卷几何",
+      "state": "缺号和声明数量以外的段分别拒绝",
+      "invariant": "轮值核对规程必须写明缺号和声明数量以外的段分别拒绝",
+      "observable": "封卷响应给 missing 或 extra",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a5-01",
+      "task_type": "泛Agent需求",
+      "capability_family": "handover_readiness",
+      "subject": "舱内欠账",
+      "state": "待派和站点进度都以当前查询舱为范围",
+      "invariant": "本次现场复核附件要能核实待派和站点进度都以当前查询舱为范围",
+      "observable": "薄脊有欠账时砾滩候补可追平",
+      "primary_mechanism": "capacity",
+      "workflow_ids": [
+        "station-state",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/outbox.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/outbox.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "station-state"
+    },
+    {
+      "id": "a5-02",
+      "task_type": "泛Agent需求",
+      "capability_family": "online_handover",
+      "subject": "交权窗口",
+      "state": "本舱新写需要协调，既有读继续用原快照",
+      "invariant": "本次现场复核附件要能核实本舱新写需要协调，既有读继续用原快照",
+      "observable": "同一次压测确有请求横跨交权",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/gates.py",
+        "gritquay/transfer.py",
+        "gritquay/gateway.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/gates.py",
+          "gritquay/transfer.py",
+          "gritquay/gateway.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a5-03",
+      "task_type": "泛Agent需求",
+      "capability_family": "online_handover",
+      "subject": "反向交权",
+      "state": "再次接任使用当时现行代次",
+      "invariant": "本次现场复核附件要能核实再次接任使用当时现行代次",
+      "observable": "二次交权回初始站且代次加二",
+      "primary_mechanism": "concurrency",
+      "workflow_ids": [
+        "handover",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/transfer.py",
+        "gritquay/control.py",
+        "gritquay/operations.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/transfer.py",
+          "gritquay/control.py",
+          "gritquay/operations.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "handover"
+    },
+    {
+      "id": "a5-04",
+      "task_type": "泛Agent需求",
+      "capability_family": "relay_policy",
+      "subject": "派送档修订",
+      "state": "旧修订无法修改同舱现行档",
+      "invariant": "本次现场复核附件要能核实旧修订无法修改同舱现行档",
+      "observable": "stale_pace 后当前档和修订不变",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "pace",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/sender.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/sender.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "pace"
+    },
+    {
+      "id": "a5-05",
+      "task_type": "泛Agent需求",
+      "capability_family": "paired_audit",
+      "subject": "双站核对",
+      "state": "只在各站取到的回执、段、封卷都相同时为一致",
+      "invariant": "本次现场复核附件要能核实只在各站取到的回执、段、封卷都相同时为一致",
+      "observable": "展示三种账指纹和一致位",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "reconcile",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/journal.py",
+        "gritquay/storage.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/journal.py",
+          "gritquay/storage.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "reconcile"
+    },
+    {
+      "id": "a5-06",
+      "task_type": "泛Agent需求",
+      "capability_family": "operation_history",
+      "subject": "交权操作边界",
+      "state": "操作史区分被拒和完成的生效事实",
+      "invariant": "本次现场复核附件要能核实操作史区分被拒和完成的生效事实",
+      "observable": "翻到生效条目可看到前后站和代次",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "trail",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/operations.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/operations.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "trail"
+    },
+    {
+      "id": "a5-07",
+      "task_type": "泛Agent需求",
+      "capability_family": "runtime_evidence",
+      "subject": "客户端首写与内容对齐",
+      "state": "确认序号和请求身份进入两站后可独立复算",
+      "invariant": "本次现场复核附件要能核实确认序号和请求身份进入两站后可独立复算",
+      "observable": "客户端首发、两侧内容、重投不产生新序号",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "live",
+        "reconcile"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "live"
+    },
+    {
+      "id": "a5-08",
+      "task_type": "泛Agent需求",
+      "capability_family": "request_identity",
+      "subject": "段号定位",
+      "state": "段号相同且内容不同保留已写段",
+      "invariant": "本次现场复核附件要能核实段号相同且内容不同保留已写段",
+      "observable": "返回 part_occupied 并保持段摘要",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a5-09",
+      "task_type": "泛Agent需求",
+      "capability_family": "request_identity",
+      "subject": "规范段摘要",
+      "state": "传输的 SHA-256 必须与原始段字节吻合",
+      "invariant": "本次现场复核附件要能核实传输的 SHA-256 必须与原始段字节吻合",
+      "observable": "错误摘要拒收且按键查不到回执",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/codec.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a5-10",
+      "task_type": "泛Agent需求",
+      "capability_family": "draft_inventory",
+      "subject": "草卷段集合",
+      "state": "乱序段不被重新编号",
+      "invariant": "本次现场复核附件要能核实乱序段不被重新编号",
+      "observable": "先放第 2 段只列第 2 段",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a5-11",
+      "task_type": "泛Agent需求",
+      "capability_family": "draft_inventory",
+      "subject": "发布可见性",
+      "state": "已有分段的草卷仍不能下载",
+      "invariant": "本次现场复核附件要能核实已有分段的草卷仍不能下载",
+      "observable": "草卷清单存在且下载返回 not_published",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a5-12",
+      "task_type": "泛Agent需求",
+      "capability_family": "archive_publication",
+      "subject": "封卷几何",
+      "state": "缺号和声明数量以外的段分别拒绝",
+      "invariant": "本次现场复核附件要能核实缺号和声明数量以外的段分别拒绝",
+      "observable": "封卷响应给 missing 或 extra",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a5-13",
+      "task_type": "泛Agent需求",
+      "capability_family": "archive_publication",
+      "subject": "同长度错段",
+      "state": "全段齐也要核对拼接后的 SHA-256",
+      "invariant": "本次现场复核附件要能核实全段齐也要核对拼接后的 SHA-256",
+      "observable": "同长度错段返回 bad_roll_digest",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/codec.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a5-14",
+      "task_type": "泛Agent需求",
+      "capability_family": "byte_windows",
+      "subject": "绝对字节边界",
+      "state": "跨源段字节覆盖维持闭区间契约",
+      "invariant": "本次现场复核附件要能核实跨源段字节覆盖维持闭区间契约",
+      "observable": "内容和 Content-Range 同时匹配",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a5-15",
+      "task_type": "泛Agent需求",
+      "capability_family": "byte_windows",
+      "subject": "条件读取",
+      "state": "整卷摘要相同在双站有同一个强 ETag",
+      "invariant": "本次现场复核附件要能核实整卷摘要相同在双站有同一个强 ETag",
+      "observable": "If-None-Match 命中返回 304",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a6-01",
+      "task_type": "依赖升级与迁移",
+      "capability_family": "relay_policy",
+      "subject": "派送档修订",
+      "state": "旧修订无法修改同舱现行档",
+      "invariant": "迁移兼容需保留旧修订无法修改同舱现行档",
+      "observable": "stale_pace 后当前档和修订不变",
+      "primary_mechanism": "policy_rules",
+      "workflow_ids": [
+        "pace",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/sender.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/sender.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "pace"
+    },
+    {
+      "id": "a6-02",
+      "task_type": "依赖升级与迁移",
+      "capability_family": "paired_audit",
+      "subject": "双站核对",
+      "state": "只在各站取到的回执、段、封卷都相同时为一致",
+      "invariant": "迁移兼容需保留只在各站取到的回执、段、封卷都相同时为一致",
+      "observable": "展示三种账指纹和一致位",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "reconcile",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/journal.py",
+        "gritquay/storage.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/journal.py",
+          "gritquay/storage.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "reconcile"
+    },
+    {
+      "id": "a6-03",
+      "task_type": "依赖升级与迁移",
+      "capability_family": "operation_history",
+      "subject": "交权操作边界",
+      "state": "操作史区分被拒和完成的生效事实",
+      "invariant": "迁移兼容需保留操作史区分被拒和完成的生效事实",
+      "observable": "翻到生效条目可看到前后站和代次",
+      "primary_mechanism": "versioning_audit",
+      "workflow_ids": [
+        "trail",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/control.py",
+        "gritquay/operations.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/control.py",
+          "gritquay/operations.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "trail"
+    },
+    {
+      "id": "a6-04",
+      "task_type": "依赖升级与迁移",
+      "capability_family": "runtime_evidence",
+      "subject": "客户端首写与内容对齐",
+      "state": "确认序号和请求身份进入两站后可独立复算",
+      "invariant": "迁移兼容需保留确认序号和请求身份进入两站后可独立复算",
+      "observable": "客户端首发、两侧内容、重投不产生新序号",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "live",
+        "reconcile"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "live"
+    },
+    {
+      "id": "a7-01",
+      "task_type": "质量保障",
+      "capability_family": "runtime_evidence",
+      "subject": "客户端首写与内容对齐",
+      "state": "确认序号和请求身份进入两站后可独立复算",
+      "invariant": "回归观测需覆盖确认序号和请求身份进入两站后可独立复算",
+      "observable": "客户端首发、两侧内容、重投不产生新序号",
+      "primary_mechanism": "time_semantics",
+      "workflow_ids": [
+        "live",
+        "reconcile"
+      ],
+      "source_anchors": [
+        "gritquay/inspect.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inspect.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "live"
+    },
+    {
+      "id": "a7-02",
+      "task_type": "质量保障",
+      "capability_family": "request_identity",
+      "subject": "段号定位",
+      "state": "段号相同且内容不同保留已写段",
+      "invariant": "回归观测需覆盖段号相同且内容不同保留已写段",
+      "observable": "返回 part_occupied 并保持段摘要",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a7-03",
+      "task_type": "质量保障",
+      "capability_family": "request_identity",
+      "subject": "规范段摘要",
+      "state": "传输的 SHA-256 必须与原始段字节吻合",
+      "invariant": "回归观测需覆盖传输的 SHA-256 必须与原始段字节吻合",
+      "observable": "错误摘要拒收且按键查不到回执",
+      "primary_mechanism": "idempotency",
+      "workflow_ids": [
+        "intake",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/inputs.py",
+          "gritquay/codec.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "intake"
+    },
+    {
+      "id": "a7-04",
+      "task_type": "质量保障",
+      "capability_family": "draft_inventory",
+      "subject": "草卷段集合",
+      "state": "乱序段不被重新编号",
+      "invariant": "回归观测需覆盖乱序段不被重新编号",
+      "observable": "先放第 2 段只列第 2 段",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a8-01",
+      "task_type": "技术讨论",
+      "capability_family": "draft_inventory",
+      "subject": "草卷段集合",
+      "state": "乱序段不被重新编号",
+      "invariant": "权衡需考虑乱序段不被重新编号",
+      "observable": "先放第 2 段只列第 2 段",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/routes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a8-02",
+      "task_type": "技术讨论",
+      "capability_family": "draft_inventory",
+      "subject": "发布可见性",
+      "state": "已有分段的草卷仍不能下载",
+      "invariant": "权衡需考虑已有分段的草卷仍不能下载",
+      "observable": "草卷清单存在且下载返回 not_published",
+      "primary_mechanism": "resource_lifecycle",
+      "workflow_ids": [
+        "draft",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/parts.py",
+        "gritquay/reads.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/parts.py",
+          "gritquay/reads.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "draft"
+    },
+    {
+      "id": "a8-03",
+      "task_type": "技术讨论",
+      "capability_family": "archive_publication",
+      "subject": "封卷几何",
+      "state": "缺号和声明数量以外的段分别拒绝",
+      "invariant": "权衡需考虑缺号和声明数量以外的段分别拒绝",
+      "observable": "封卷响应给 missing 或 extra",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/writes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/writes.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a8-04",
+      "task_type": "技术讨论",
+      "capability_family": "archive_publication",
+      "subject": "同长度错段",
+      "state": "全段齐也要核对拼接后的 SHA-256",
+      "invariant": "权衡需考虑全段齐也要核对拼接后的 SHA-256",
+      "observable": "同长度错段返回 bad_roll_digest",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/codec.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a9-01",
+      "task_type": "问题排查与诊断",
+      "capability_family": "archive_publication",
+      "subject": "同长度错段",
+      "state": "全段齐也要核对拼接后的 SHA-256",
+      "invariant": "归因时核实全段齐也要核对拼接后的 SHA-256",
+      "observable": "同长度错段返回 bad_roll_digest",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "seal",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/seals.py",
+        "gritquay/parts.py",
+        "gritquay/codec.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/seals.py",
+          "gritquay/parts.py",
+          "gritquay/codec.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "seal"
+    },
+    {
+      "id": "a9-02",
+      "task_type": "问题排查与诊断",
+      "capability_family": "byte_windows",
+      "subject": "绝对字节边界",
+      "state": "跨源段字节覆盖维持闭区间契约",
+      "invariant": "归因时核实跨源段字节覆盖维持闭区间契约",
+      "observable": "内容和 Content-Range 同时匹配",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a9-03",
+      "task_type": "问题排查与诊断",
+      "capability_family": "byte_windows",
+      "subject": "条件读取",
+      "state": "整卷摘要相同在双站有同一个强 ETag",
+      "invariant": "归因时核实整卷摘要相同在双站有同一个强 ETag",
+      "observable": "If-None-Match 命中返回 304",
+      "primary_mechanism": "snapshot_consistency",
+      "workflow_ids": [
+        "read",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/reads.py",
+        "gritquay/intervals.py",
+        "gritquay/seals.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/reads.py",
+          "gritquay/intervals.py",
+          "gritquay/seals.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "read"
+    },
+    {
+      "id": "a9-04",
+      "task_type": "问题排查与诊断",
+      "capability_family": "receipt_recovery",
+      "subject": "原始请求回执",
+      "state": "交权后仍按旧请求查原代与位置",
+      "invariant": "归因时核实交权后仍按旧请求查原代与位置",
+      "observable": "返回原代次和序号而当前站已换",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/routes.py",
+          "gritquay/transfer.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a10-01",
+      "task_type": "部署运维",
+      "capability_family": "receipt_recovery",
+      "subject": "原始请求回执",
+      "state": "交权后仍按旧请求查原代与位置",
+      "invariant": "变更前后核实交权后仍按旧请求查原代与位置",
+      "observable": "返回原代次和序号而当前站已换",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/routes.py",
+        "gritquay/transfer.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/routes.py",
+          "gritquay/transfer.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a10-02",
+      "task_type": "部署运维",
+      "capability_family": "receipt_recovery",
+      "subject": "重投与复收",
+      "state": "原请求重投和用新号重复同段语义分开",
+      "invariant": "变更前后核实原请求重投和用新号重复同段语义分开",
+      "observable": "一个原序号重投，两个新旧号可各有回执",
+      "primary_mechanism": "lineage",
+      "workflow_ids": [
+        "receipt",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/journal.py",
+        "gritquay/writes.py",
+        "gritquay/parts.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/journal.py",
+          "gritquay/writes.py",
+          "gritquay/parts.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "receipt"
+    },
+    {
+      "id": "a10-03",
+      "task_type": "部署运维",
+      "capability_family": "replication_debt",
+      "subject": "镜写持久进度",
+      "state": "候补先持久提交再结清源站",
+      "invariant": "变更前后核实候补先持久提交再结清源站",
+      "observable": "停派形成差距，恢复后待派降为零",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/replica.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/outbox.py",
+          "gritquay/sender.py",
+          "gritquay/replica.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    },
+    {
+      "id": "a10-04",
+      "task_type": "部署运维",
+      "capability_family": "replication_debt",
+      "subject": "候补重投事件",
+      "state": "同身份重送应保持候补的精确结果",
+      "invariant": "变更前后核实同身份重送应保持候补的精确结果",
+      "observable": "候补序号和完整事件不重复增加",
+      "primary_mechanism": "batch_transaction",
+      "workflow_ids": [
+        "relay",
+        "live"
+      ],
+      "source_anchors": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/journal.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "gritquay/receiver.py",
+          "gritquay/replica.py",
+          "gritquay/journal.py"
+        ],
+        "functions": []
+      },
+      "extension_seam_id": "relay"
+    }
+  ]
+}

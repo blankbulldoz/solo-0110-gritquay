@@ -1,0 +1,75 @@
+name: gritquay0110
+x-db: &db
+  image: postgres:17-bookworm
+  environment:
+    POSTGRES_USER: gritquay
+    POSTGRES_PASSWORD: local-gritquay
+    POSTGRES_DB: gritquay
+  healthcheck:
+    test: [CMD-SHELL, pg_isready -U gritquay -d gritquay]
+    interval: 1s
+    timeout: 2s
+    retries: 30
+x-app: &app
+  image: gritquay:0110
+  build: .
+  environment:
+    GRIT_NORTH: postgresql://gritquay:local-gritquay@north/gritquay?connect_timeout=2
+    GRIT_SOUTH: postgresql://gritquay:local-gritquay@south/gritquay?connect_timeout=2
+    GRIT_QUEUE: redis://queue:6379/0
+    GRIT_CONTROL: /control/gritquay.sqlite
+services:
+  north:
+    <<: *db
+    volumes: [grit-north:/var/lib/postgresql/data]
+  south:
+    <<: *db
+    volumes: [grit-south:/var/lib/postgresql/data]
+  queue:
+    image: redis:7.4-bookworm
+    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec]
+    volumes: [grit-queue:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      timeout: 2s
+      retries: 20
+  gateway:
+    <<: *app
+    command: [python, -m, gritquay.gateway]
+    ports: ['127.0.0.1:${GRIT_PORT:-18110}:8080']
+    volumes: [grit-control:/control]
+    depends_on:
+      north: {condition: service_healthy}
+      south: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  sender:
+    <<: *app
+    command: [python, -m, gritquay.sender]
+    volumes: [grit-control:/control:ro]
+    depends_on:
+      gateway: {condition: service_healthy}
+      queue: {condition: service_healthy}
+  receiver:
+    <<: *app
+    command: [python, -m, gritquay.receiver]
+    depends_on:
+      gateway: {condition: service_healthy}
+      queue: {condition: service_healthy}
+  load:
+    <<: *app
+    profiles: [drill]
+    command: [python, -m, drill.live]
+    depends_on:
+      gateway: {condition: service_healthy}
+      sender: {condition: service_started}
+      receiver: {condition: service_started}
+volumes:
+  grit-north:
+  grit-south:
+  grit-queue:
+  grit-control:

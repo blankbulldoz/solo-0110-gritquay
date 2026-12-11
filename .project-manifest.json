@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "project_name": "solo-0110-gritquay",
+  "project_shape": "fullstack",
+  "modules": [
+    {
+      "id": "http",
+      "purpose": "HTTP 解析、回包及路由快照",
+      "paths": [
+        "gritquay/gateway.py",
+        "gritquay/httpio.py",
+        "gritquay/routes.py",
+        "gritquay/config.py"
+      ]
+    },
+    {
+      "id": "accept",
+      "purpose": "入站请求规范化及身份检查",
+      "paths": [
+        "gritquay/inputs.py",
+        "gritquay/codec.py",
+        "gritquay/faults.py",
+        "gritquay/writes.py"
+      ]
+    },
+    {
+      "id": "archive",
+      "purpose": "按卷管理分段、封卷和整卷读取",
+      "paths": [
+        "gritquay/parts.py",
+        "gritquay/seals.py",
+        "gritquay/reads.py",
+        "gritquay/intervals.py"
+      ]
+    },
+    {
+      "id": "journal",
+      "purpose": "持久回执、双库访问与 SQL 约束",
+      "paths": [
+        "gritquay/journal.py",
+        "gritquay/storage.py",
+        "gritquay/sql/schema.sql"
+      ]
+    },
+    {
+      "id": "route",
+      "purpose": "各舱写入闸门、站点代次与交接",
+      "paths": [
+        "gritquay/gates.py",
+        "gritquay/control.py",
+        "gritquay/transfer.py",
+        "gritquay/operations.py"
+      ]
+    },
+    {
+      "id": "send",
+      "purpose": "记录派送、交给消息流并按档调度",
+      "paths": [
+        "gritquay/outbox.py",
+        "gritquay/sender.py",
+        "gritquay/bus.py"
+      ]
+    },
+    {
+      "id": "apply",
+      "purpose": "落地与从源站结清待派",
+      "paths": [
+        "gritquay/receiver.py",
+        "gritquay/replica.py",
+        "gritquay/queue_status.py"
+      ]
+    },
+    {
+      "id": "audit",
+      "purpose": "采样两站回执、段和封卷并核对",
+      "paths": [
+        "gritquay/inspect.py"
+      ]
+    },
+    {
+      "id": "screen",
+      "purpose": "值班台和在线动作面板",
+      "paths": [
+        "gritquay/web/index.html",
+        "gritquay/web/quay.css",
+        "gritquay/web/quay.js"
+      ]
+    },
+    {
+      "id": "drill",
+      "purpose": "发压、请求重叠、值班现场观测",
+      "paths": [
+        "drill/client.py",
+        "drill/scenes.py",
+        "drill/traffic.py",
+        "drill/live.py",
+        "drill/evidence.py",
+        "drill/probe.py",
+        "drill/contrast.py"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "intake",
+      "name": "分段受理",
+      "entry": "POST /quay/{bay}/intake",
+      "success": "回执、旧段决议和镜写待派在同一事务持久化",
+      "failure": "换内容沿用请求号仍改写旧段",
+      "steps": [
+        "入站字段经规范化，按现行舱站查重复身份",
+        "回执、旧段决议和镜写待派在同一事务持久化"
+      ],
+      "module_ids": [
+        "http",
+        "accept",
+        "archive",
+        "journal",
+        "send"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe intake"
+    },
+    {
+      "id": "draft",
+      "name": "草卷清点",
+      "entry": "GET /quay/{bay}/roll/{roll}",
+      "success": "草卷仍保持未发布，原始段号可核对",
+      "failure": "清点时误把草卷当可读卷",
+      "steps": [
+        "从当前站采集乱序段清单、大小和摘要",
+        "草卷仍保持未发布，原始段号可核对"
+      ],
+      "module_ids": [
+        "http",
+        "archive",
+        "journal",
+        "route"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe draft"
+    },
+    {
+      "id": "seal",
+      "name": "核验并发布",
+      "entry": "POST /quay/{bay}/intake",
+      "success": "全部满足时在现行站发布并发封卷回执",
+      "failure": "有缺段或摘要错仍给出发布签收",
+      "steps": [
+        "检查缺段、越界段和整卷字节摘要",
+        "全部满足时在现行站发布并发封卷回执"
+      ],
+      "module_ids": [
+        "http",
+        "accept",
+        "archive",
+        "journal",
+        "send"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe seal"
+    },
+    {
+      "id": "read",
+      "name": "条件与区间读取",
+      "entry": "GET /quay/{bay}/data/{roll}",
+      "success": "为全卷或跨段范围返回正确字节和响应头",
+      "failure": "后缀或跨段请求拿到错误边界",
+      "steps": [
+        "按已发布摘要判断条件，换算绝对字节边界",
+        "为全卷或跨段范围返回正确字节和响应头"
+      ],
+      "module_ids": [
+        "http",
+        "archive",
+        "journal",
+        "route"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe read"
+    },
+    {
+      "id": "receipt",
+      "name": "回找写入身份",
+      "entry": "GET /quay/{bay}/receipt/{request}",
+      "success": "交接后仍可按同键取原代次、原序号和段结果",
+      "failure": "将相同段的不同回执误合并",
+      "steps": [
+        "以当前舱和入口选定站查询原请求身份",
+        "交接后仍可按同键取原代次、原序号和段结果"
+      ],
+      "module_ids": [
+        "http",
+        "journal",
+        "route",
+        "accept"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe receipt"
+    },
+    {
+      "id": "relay",
+      "name": "镜写欠账排送",
+      "entry": "POST /quay/{bay}/pace",
+      "success": "候补提交后结清源站欠账，重投也只能落一次",
+      "failure": "暂停仍派送新事件或重投形成两笔",
+      "steps": [
+        "按每舱实时配置逐轮派送持久待办",
+        "候补提交后结清源站欠账，重投也只能落一次"
+      ],
+      "module_ids": [
+        "route",
+        "send",
+        "apply",
+        "journal"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe relay"
+    },
+    {
+      "id": "station-state",
+      "name": "交接前清点",
+      "entry": "GET /quay/{bay}/board",
+      "success": "积压、目标站和当前代次在值班台可查",
+      "failure": "有欠账时声称目标已接齐",
+      "steps": [
+        "读取当前源站和候补站头部及欠账",
+        "积压、目标站和当前代次在值班台可查"
+      ],
+      "module_ids": [
+        "http",
+        "route",
+        "send",
+        "apply",
+        "journal"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe station-state"
+    },
+    {
+      "id": "handover",
+      "name": "舱内在线交权",
+      "entry": "POST /quay/{bay}/handover",
+      "success": "两站头部追齐后原地切站，另一舱继续",
+      "failure": "旧代次指令或暂停派送时错误切站",
+      "steps": [
+        "检查代次和目标，在有界窗口排空本舱旧写",
+        "两站头部追齐后原地切站，另一舱继续"
+      ],
+      "module_ids": [
+        "http",
+        "route",
+        "journal",
+        "send",
+        "apply",
+        "audit"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe handover"
+    },
+    {
+      "id": "pace",
+      "name": "热换派送档",
+      "entry": "POST /quay/{bay}/pace",
+      "success": "同一进程接纳新档，过时修订被拒绝",
+      "failure": "用过时修订覆盖当前派送档",
+      "steps": [
+        "按当前档修订才允许切换暂停状态与速率",
+        "同一进程接纳新档，过时修订被拒绝"
+      ],
+      "module_ids": [
+        "http",
+        "route",
+        "send",
+        "journal"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe pace"
+    },
+    {
+      "id": "reconcile",
+      "name": "读取并核对双站事实",
+      "entry": "GET /quay/{bay}/reconcile",
+      "success": "欠账时显差，追平后同内容给出一致",
+      "failure": "把暂时错开的快照当相同记录",
+      "steps": [
+        "分站给回执、段、封卷建一致快照",
+        "欠账时显差，追平后同内容给出一致"
+      ],
+      "module_ids": [
+        "http",
+        "audit",
+        "journal",
+        "route"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe reconcile"
+    },
+    {
+      "id": "trail",
+      "name": "追查现场操作",
+      "entry": "GET /quay/{bay}/trail",
+      "success": "保留交权前后代次，可与运行结果相互复核",
+      "failure": "翻页跳过一次成功换站",
+      "steps": [
+        "按操作编号向后翻页，区分档调整与交接",
+        "保留交权前后代次，可与运行结果相互复核"
+      ],
+      "module_ids": [
+        "http",
+        "route",
+        "journal",
+        "audit"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load python -m drill.probe trail"
+    },
+    {
+      "id": "live",
+      "name": "多容器并行切流",
+      "entry": "docker compose run --rm -T --no-deps load",
+      "success": "原回执完整、两侧持久事实一致，另一舱保持接写",
+      "failure": "顺序调用通过但实际没有请求横跨交权",
+      "steps": [
+        "请求和切流事件使用同一时间线，读写同时跑",
+        "原回执完整、两侧持久事实一致，另一舱保持接写"
+      ],
+      "module_ids": [
+        "drill",
+        "http",
+        "route",
+        "archive",
+        "journal",
+        "send",
+        "apply",
+        "audit"
+      ],
+      "verification": "docker compose run --rm -T --no-deps load"
+    }
+  ],
+  "complexity": {
+    "mechanisms": [
+      "舱内幂等身份",
+      "草卷与不可变发布",
+      "区间字节读取",
+      "双站独立事务",
+      "事务待派队列",
+      "有序事件重投",
+      "在线交权闸门",
+      "派送修订热更新",
+      "回执、内容与时间线多方核验",
+      "操作历史分页",
+      "快照取样"
+    ]
+  }
+}

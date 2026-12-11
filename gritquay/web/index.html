@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>砾舱 · 观测分段在线交接台</title>
+<link rel="stylesheet" href="/quay.css">
+<script src="/quay.js" defer></script>
+</head>
+<body>
+<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">⟐</span><div><h1>砾舱</h1><p>观测分段在线交接台</p></div></div><output id="connection" aria-live="polite">正在联接</output></header>
+<main>
+  <nav id="bays" aria-label="接收舱"></nav>
+  <div class="headline"><div><p class="overline">接收与镜写</p><h2 id="bay-title">接收舱</h2></div><button id="refresh" class="plain">刷新现场</button></div>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <section class="channel" aria-label="两站交接状态">
+    <article class="station live"><div class="station-label">读写站</div><h3 id="live-name">—</h3><dl><div><dt>现行代次</dt><dd id="generation">—</dd></div><div><dt>已接收</dt><dd id="live-head">—</dd></div></dl></article>
+    <article class="passage"><h3>镜写通道</h3><output id="sync-state">正在采样</output><dl><div><dt>待落地</dt><dd id="pending">—</dd></div><div><dt>消息流</dt><dd id="messages">—</dd></div></dl></article>
+    <article class="station"><div class="station-label">候补站</div><h3 id="next-name">—</h3><dl><div><dt>已落地</dt><dd id="next-head">—</dd></div></dl><button id="handover" disabled>交接读写</button></article>
+  </section>
+  <div class="workbench">
+    <section class="well"><h2>卷与分段</h2><form id="roll-form"><label>卷号 <input id="roll" required maxlength="72" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,71}"></label><button class="plain">查卷</button></form><p id="roll-state">输入卷号可查看已存分段和封卷状态。</p><div id="roll-parts"></div><a id="download" hidden>下载封卷</a></section>
+    <section class="well"><h2>镜写设置</h2><form id="pace"><div class="inputs"><label>每轮件数 <input id="batch" type="number" required min="1" max="64"></label><label>轮间毫秒 <input id="period" type="number" required min="10" max="200"></label></div><label class="pace-toggle"><input id="pause" type="checkbox"> 暂停派发</label><button id="save" class="plain" disabled>应用设置</button></form></section>
+  </div>
+  <section class="well audit"><div class="row"><h2>双站核对</h2><button id="reconcile" class="plain">采样核对</button></div><p id="audit-result">两站各自采样。写入停止且镜写追平后，可核签最终结果。</p><div id="audit-table"></div></section>
+  <section class="well"><div class="row"><h2>操作记录</h2><button id="previous" class="plain" disabled>上一页</button><button id="more" class="plain" disabled>下一页</button></div><ol id="trail"></ol></section>
+</main>
+</body>
+</html>

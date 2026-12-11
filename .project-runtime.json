@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "language": "Python",
+  "frontend": "HTML, CSS, JavaScript",
+  "project_shape": "fullstack",
+  "source_extensions": [
+    ".py",
+    ".html",
+    ".css",
+    ".js",
+    ".sql"
+  ],
+  "testing": "deferred",
+  "build_command": "python3 -m compileall -q gritquay drill && docker compose config --quiet && docker compose up -d --build --wait gateway sender receiver",
+  "workflow_checks": [
+    {
+      "workflow_id": "intake",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe intake"
+    },
+    {
+      "workflow_id": "draft",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe draft"
+    },
+    {
+      "workflow_id": "seal",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe seal"
+    },
+    {
+      "workflow_id": "read",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe read"
+    },
+    {
+      "workflow_id": "receipt",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe receipt"
+    },
+    {
+      "workflow_id": "relay",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe relay"
+    },
+    {
+      "workflow_id": "station-state",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe station-state"
+    },
+    {
+      "workflow_id": "handover",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe handover"
+    },
+    {
+      "workflow_id": "pace",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe pace"
+    },
+    {
+      "workflow_id": "reconcile",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe reconcile"
+    },
+    {
+      "workflow_id": "trail",
+      "command": "docker compose run --rm -T --no-deps load python -m drill.probe trail"
+    },
+    {
+      "workflow_id": "live",
+      "command": "docker compose run --rm -T --no-deps load"
+    }
+  ]
+}
